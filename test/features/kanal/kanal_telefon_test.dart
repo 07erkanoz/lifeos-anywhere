@@ -26,7 +26,7 @@ void main() {
   setUp(() async {
     computer = FakeComputer(identity);
     await computer.start();
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'kanal_esitlenen_v1': ['pc']});
     prefs = await SharedPreferences.getInstance();
     final trust = TrustStore(prefs);
     await trust.trust(

@@ -92,7 +92,8 @@ void main() {
         ),
         localId: 'telefon-1',
         fingerprint: TlsIdentity.current!.fingerprint,
-        hello: KanalMessage.merhaba(version: '2.1.0', platform: 'android', features: const ['pil', 'bildirim']),
+        hello: KanalMessage.merhaba(
+            version: '2.1.0', platform: 'android', features: const ['pil', 'bildirim', 'pano', 'cal', 'girdi', 'medya']),
         onMessage: (_, m) => got.add(m),
         pingEvery: const Duration(milliseconds: 500),
         firstDelay: const Duration(seconds: 30),
@@ -122,7 +123,7 @@ void main() {
       expect(phone['sarj'], isTrue);
       expect(phone['bagli'], isTrue);
       expect(phone['app'], 'LifeOS AnyWhere');
-      expect(phone['features'], ['pil', 'bildirim']);
+      expect(phone['features'], ['pil', 'bildirim', 'pano', 'cal', 'girdi', 'medya']);
 
       // the computer's commands come over the channel
       await peer(['komut', root, '$port', 'telefon-1', 'cal']);

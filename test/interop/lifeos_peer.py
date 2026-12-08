@@ -185,7 +185,10 @@ elif mode == "komut":
         fields = dict(r.split("=", 1) for r in rest)
     else:
         fields = {"text": rest[0]} if rest else {}
-    say(**telefon_kanal.command(sys.argv[4], sys.argv[5], **fields))
+    try:
+        say(**telefon_kanal.command(sys.argv[4], sys.argv[5], **fields))
+    except yakin.SourceError as error:
+        say(error=str(error))
 elif mode == "telefon":
     # LifeOS Phone's view of an AnyWhere phone (telefon.py, telefon_obex.py), with no Bluetooth
     from lifeos_store import telefon, telefon_kanal, telefon_obex
