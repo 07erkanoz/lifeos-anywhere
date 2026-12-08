@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:anyware/features/esitleme/presentation/providers.dart';
+import 'package:anyware/features/anilar/presentation/providers.dart';
 import 'package:anyware/core/app_visibility.dart';
 import 'package:anyware/core/background_service.dart';
 import 'package:anyware/core/android_platform_service.dart';
@@ -209,6 +210,10 @@ class _MainShellState extends ConsumerState<_MainShell>
       if (Platform.isLinux) {
         unawaited(_checkLinuxFirewall());
       }
+      // photo backup (phones): watches for the chosen computer and new photos
+      if ((Platform.isAndroid && !_isTV) || Platform.isIOS) {
+        ref.read(anilarControllerProvider);
+      }
     });
   }
 
@@ -247,6 +252,8 @@ class _MainShellState extends ConsumerState<_MainShell>
         if (Platform.isAndroid) unawaited(_resumeAndroidNetwork());
         // the mailbox's waiting fetch may have died while in the background
         iletiResumed(ref);
+        // photo backup: anything taken while away goes now
+        if (!_isTV) anilarResumed(ref);
         return;
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:

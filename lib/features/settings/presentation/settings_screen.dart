@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 
 import 'package:anyware/core/constants.dart';
 import 'package:anyware/core/tv_detector.dart';
+import 'package:anyware/features/anilar/presentation/anilar_screen.dart';
 import 'package:anyware/features/discovery/presentation/providers.dart';
 import 'package:anyware/features/pairing/presentation/providers.dart';
 import 'package:anyware/features/settings/presentation/providers.dart';
@@ -184,6 +185,21 @@ class SettingsScreen extends ConsumerWidget {
             line(),
             _WebPortalTile(locale: locale),
           ]),
+
+          // Photo backup to a LifeOS computer: phones only (photo_manager)
+          if ((Platform.isAndroid && !TvDetector.isTVCached) || Platform.isIOS) ...[
+            SectionHeader(AppLocalizations.get('anilarTitle', locale)),
+            Panel(children: [
+              link(
+                icon: Icons.photo_library_outlined,
+                title: AppLocalizations.get('anilarTitle', locale),
+                subtitle: AppLocalizations.get('anilarSettingsDesc', locale),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const AnilarScreen()),
+                ),
+              ),
+            ]),
+          ],
 
           SectionHeader(AppLocalizations.get('appearance', locale)),
           Panel(children: [

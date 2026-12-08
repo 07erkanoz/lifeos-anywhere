@@ -85,7 +85,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Camera is needed for QR code scanning to pair with nearby devices.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Photo library access is needed to share photos with nearby devices.</string>
+	<string>Photo library access is needed to share photos with nearby devices and, if you turn on Photo backup, to back up your photos and videos to your own LifeOS computer on the local network.</string>
+	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

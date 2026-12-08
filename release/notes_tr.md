@@ -1,11 +1,3 @@
-- Yeni arayüz: Cihazlar, Dosyalar, Eşitleme ve Ayarlar. Telefonda alt çubuk, bilgisayarda yan menü; geniş ekranda cihazlar, sohbet ve cihaz yan yana.
-- LifeOS İleti: eşli cihazlarla şifreli mesajlaşma ve dosya gönderme. Aynı ağda doğrudan, internetten LifeOS sunucusu üzerinden; çevrimiçi ve son görülme bilgisi, okundu bilgisi.
-- Uzaktaki cihazlar: 16 harfli bir kodla internet üzerinden eşleşin. Sunucu üzerinden dosya başına 150 MB'a kadar, günde 300 MB gönderilir; daha büyüğü aynı ağda gider.
-- Başka uygulamalardan "Paylaş": dosya ve metinler doğrudan AnyWhere'e gelir, aynı ağdaki ya da uzaktaki cihazı seçip gönderirsiniz.
-- Belge tara: kamerayla sayfaları çekin, kenarları düzeltilmiş tek bir PDF olarak kaydedilsin; Taramalar'da önizleyip istediğiniz cihaza gönderin.
-- Sohbette kamera: fotoğrafı doğrudan çekip gönderin.
-- Bildirimler: uygulama kapalıyken gelen her mesaj ve dosya için bildirim; ses ve titreşim Ayarlar › Bildirimler'den açılıp kapanır.
-- Mesajlar artık çok daha hızlı gider, dosyalar gönderilirken ekran donmaz.
-- Arka plandaki telefona bilgisayardan ulaşmak daha güvenilir.
-- Uygulama içinden güncelleme: yeni bir sürüm çıkınca uygulama haber verir, indirip kurar (Android ve Windows).
-- Klasör eşitleme LifeOS ile aynı yolla (Syncthing) çalışır.
+- Fotoğraf yedekleme: telefondaki fotoğraf ve videolar, eşleştirdiğiniz LifeOS bilgisayara aynı Wi-Fi ağında kendiliğinden yedeklenir ve doğrudan LifeOS Anılar'a girer. Ayarlar › Fotoğraf yedekleme'den açılır; hangi bilgisayara gideceğini, videoların dahil olup olmayacağını ve yalnız şarjdayken çalışmasını seçebilirsiniz.
+- Daha önce gönderilenler yeniden gönderilmez; yarım kalan bir yükleme kaldığı yerden sürer.
+- iPhone'da orijinal HEIC/JPEG ve Live Photo videoları, Android'de konum bilgisiyle birlikte gider. Fotoğraflar internete çıkmaz, yalnız yerel ağda eşli bilgisayara gider.
