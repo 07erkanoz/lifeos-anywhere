@@ -1,11 +1,3 @@
-- New interface: Devices, Files, Sync and Settings. A bottom bar on phones, a side rail on computers; on wide screens the devices, the conversation and the device side by side.
-- LifeOS İleti: encrypted messages and files with paired devices. Directly on the same network, through the LifeOS server over the internet; online and last-seen status, read receipts.
-- Devices far away: pair over the internet with a 16-letter code. Files go through the server up to 150 MB each, 300 MB a day; bigger ones go on the same network.
-- "Share" from other apps: files and texts come straight to AnyWhere; choose a device on this network or far away and send.
-- Scan a document: photograph the pages and save them as one PDF with straightened edges; preview it in Scans and send it to any device.
-- Camera in the chat: take a photo and send it at once.
-- Notifications: one for every message and file that comes in while the app is closed; sound and vibration in Settings › Notifications.
-- Messages now go much faster, and the screen no longer freezes while files are sent.
-- A phone in the background is reached more reliably from a computer.
-- Updates from within the app: when a new version is out, the app says so, downloads and installs it (Android and Windows).
-- Folder sync works the same way as LifeOS (Syncthing).
+- Photo backup: photos and videos on the phone are backed up on their own to the paired LifeOS computer on the same Wi-Fi, straight into LifeOS Anılar. Turn it on in Settings › Photo backup; choose the computer, whether videos are included, and whether it runs only while charging.
+- Nothing is sent twice; an interrupted upload continues where it stopped.
+- On iPhone the original HEIC/JPEG and Live Photo videos are sent, on Android with their location. Photos never go to the internet, only to the paired computer on the local network.
