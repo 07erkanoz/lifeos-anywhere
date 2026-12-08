@@ -1,6 +1,6 @@
-- LifeOS connection: the phone keeps a lasting encrypted connection to the paired LifeOS computer (Settings › LifeOS connection).
-- Notifications on the computer: Android notifications show in LifeOS and can be answered or dismissed there. You choose which apps are sent.
-- The battery shows on the computer; "Ring the phone" rings a lost phone from the computer.
-- A shared clipboard, both ways.
-- Use the computer: the phone becomes a touchpad, keyboard and media remote (allowed once on the computer).
-- Bluetooth pairing for calls can be started from AnyWhere.
+- LifeOS connection over the internet too: when the computer is not on the same network, the phone connects through the LifeOS server (which cannot read it), and goes back to the network on its own. The screen shows "Connected over the internet".
+- To use the computer over the internet, turn on "Can also use it over the internet" on the computer.
+- Messages (SMS) on the computer: your SMS show in LifeOS Phone, can be written and sent from there; new SMS are announced on the computer.
+- Calls on the computer: call history, incoming calls; call, answer and reject from the computer.
+- Contacts go to the computer (names and numbers).
+- Each is turned on separately in Settings › LifeOS connection; permission is asked only then. (Android)

@@ -47,6 +47,81 @@ class FakePlatform implements KanalPlatform {
     calls.add('pair $address');
     return true;
   }
+
+  // ── SMS, calls, contacts ──────────────────────────────────────────────
+
+  /// Features whose permissions are granted.
+  final Set<String> granted = {};
+
+  /// Features whose permissions a request grants.
+  final Set<String> grants = {};
+  final tel = StreamController<TelEvent>.broadcast();
+  List<SmsThread> threads = const [];
+  List<CallEntry> log = const [];
+  List<PhoneContact> people = const [];
+  String? smsError;
+  Map<String, Set<String>> packages = const {
+    'sms': {'com.google.android.apps.messaging'},
+    'arama': {'com.google.android.dialer'},
+  };
+
+  @override
+  Set<String> get telephonyFeatures => TelFeature.all.toSet();
+
+  @override
+  Future<bool> telephonyGranted(String feature) async => granted.contains(feature);
+
+  @override
+  Future<bool> requestTelephony(String feature) async {
+    calls.add('request $feature');
+    if (grants.contains(feature)) granted.add(feature);
+    return granted.contains(feature);
+  }
+
+  @override
+  Future<void> openAppSettings() async => calls.add('appSettings');
+
+  @override
+  Stream<TelEvent> get telephonyEvents => tel.stream;
+
+  @override
+  Future<List<SmsThread>> smsThreads() async => threads;
+
+  @override
+  Future<List<CallEntry>> callLog() async => log;
+
+  @override
+  Future<List<PhoneContact>> contacts() async => people;
+
+  @override
+  Future<String?> sendSms(String number, String text) async {
+    calls.add('sms $number $text');
+    return smsError;
+  }
+
+  @override
+  Future<void> markSmsRead(List<String> ids) async => calls.add('read ${ids.join(',')}');
+
+  @override
+  Future<bool> placeCall(String number) async {
+    calls.add('call $number');
+    return true;
+  }
+
+  @override
+  Future<bool> answerCall() async {
+    calls.add('answer');
+    return true;
+  }
+
+  @override
+  Future<bool> endCall() async {
+    calls.add('end');
+    return true;
+  }
+
+  @override
+  Future<Map<String, Set<String>>> telephonyPackages() async => packages;
 }
 
 class FakeClipboard implements KanalClipboard {

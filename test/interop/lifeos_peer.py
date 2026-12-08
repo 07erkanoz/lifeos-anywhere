@@ -179,5 +179,21 @@ elif mode == "kanal":
 elif mode == "komut":
     from lifeos_store import telefon_kanal
     yakin.PORT = int(sys.argv[3])
-    fields = {"text": sys.argv[6]} if len(sys.argv) > 6 else {}
+    # the rest: key=value fields (sms-gonder ref=1 number=… text=…), or one text (pano)
+    rest = sys.argv[6:]
+    if rest and all("=" in r for r in rest):
+        fields = dict(r.split("=", 1) for r in rest)
+    else:
+        fields = {"text": rest[0]} if rest else {}
     say(**telefon_kanal.command(sys.argv[4], sys.argv[5], **fields))
+elif mode == "telefon":
+    # LifeOS Phone's view of an AnyWhere phone (telefon.py, telefon_obex.py), with no Bluetooth
+    from lifeos_store import telefon, telefon_kanal, telefon_obex
+
+    class NoBluetooth:
+        def objects(self, *args):
+            return {}
+
+    phone = telefon_kanal.phone_id(sys.argv[3])
+    say(phone=phone, state=telefon.state(NoBluetooth()), messages=telefon_obex.messages(phone),
+        history=telefon_obex.history(phone), contacts=telefon_obex.contacts(phone))

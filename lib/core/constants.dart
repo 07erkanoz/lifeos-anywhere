@@ -3,7 +3,7 @@ class AppConstants {
   /// The release's version and build number: CI passes them from
   /// pubspec.yaml (--dart-define=APP_VERSION/APP_BUILD), so the update check
   /// compares with what is really installed.
-  static const String appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '2.2.0');
+  static const String appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '2.3.0');
   static const int appBuild = int.fromEnvironment('APP_BUILD');
 
   /// What lifeos.com.tr publishes for each release (tool/release/version_json.sh).

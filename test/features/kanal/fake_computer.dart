@@ -19,6 +19,9 @@ class FakeComputer {
   /// Answer pings.
   bool pong = true;
 
+  /// More fields in its merhaba (`uzak`, `uzakDenetim`).
+  Map<String, dynamic> helloExtra = const {};
+
   int attempts = 0;
   final List<HttpHeaders> headers = [];
   final List<Map<String, dynamic>> received = [];
@@ -45,21 +48,42 @@ class FakeComputer {
     }
     final ws = await WebSocketTransformer.upgrade(request);
     socket = ws;
+    void answer(Map<String, dynamic> m) {
+      try {
+        ws.add(jsonEncode(m));
+      } on StateError {
+        // closed meanwhile
+      }
+    }
+
     ws.listen((data) {
       final m = jsonDecode(data as String) as Map<String, dynamic>;
       received.add(m);
       _messages.add(m);
       if (m['t'] == 'merhaba') {
-        send({'t': 'merhaba', 'name': 'Masaüstü', 'version': '1.2', 'features': ['pil'], 'bluetooth': 'AA:BB:CC:DD:EE:FF'});
+        answer({
+          't': 'merhaba',
+          'name': 'Masaüstü',
+          'version': '1.3',
+          'features': ['pil'],
+          'bluetooth': 'AA:BB:CC:DD:EE:FF',
+          ...helloExtra,
+        });
       } else if (m['t'] == 'ping' && pong) {
-        send({'t': 'pong'});
+        answer({'t': 'pong'});
       }
     }, onDone: () {
       if (identical(socket, ws)) socket = null;
     });
   }
 
-  void send(Map<String, dynamic> m) => socket?.add(jsonEncode(m));
+  void send(Map<String, dynamic> m) {
+    try {
+      socket?.add(jsonEncode(m));
+    } on StateError {
+      // the phone closed this connection meanwhile (a newer one replaced it)
+    }
+  }
 
   List<Map<String, dynamic>> of(String kind) => [for (final m in received) if (m['t'] == kind) m];
 

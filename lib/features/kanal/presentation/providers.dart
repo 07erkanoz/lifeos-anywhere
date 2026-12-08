@@ -8,8 +8,11 @@ import 'package:anyware/core/tls/tls_identity.dart';
 import 'package:anyware/core/tv_detector.dart';
 import 'package:anyware/features/discovery/domain/device.dart';
 import 'package:anyware/features/discovery/presentation/providers.dart';
+import 'package:anyware/features/ileti/data/ileti_posta.dart';
+import 'package:anyware/features/ileti/presentation/providers.dart';
 import 'package:anyware/features/kanal/data/kanal_hub.dart';
 import 'package:anyware/features/kanal/data/kanal_platform.dart';
+import 'package:anyware/features/kanal/data/kanal_uzak.dart';
 import 'package:anyware/features/pairing/presentation/providers.dart';
 import 'package:anyware/features/settings/data/settings_repository.dart';
 import 'package:anyware/features/settings/presentation/providers.dart';
@@ -37,6 +40,17 @@ final kanalHubProvider = ChangeNotifierProvider<KanalHub>((ref) {
       ref.listen<AsyncValue<List<Device>>>(devicesProvider, (_, next) {
         hub.onDevices(next.valueOrNull ?? const []);
       }, fireImmediately: true);
+    }).catchError((Object _) {}));
+    // over the internet: İleti's mailbox on the support server (kanal_uzak.dart)
+    unawaited(ref.read(iletiLanProvider.future).then((_) {
+      final posta = ref.read(iletiProvider.notifier).transports.whereType<IletiPosta>().firstOrNull;
+      if (posta == null) return;
+      final relay = PostaKanalRelay(posta);
+      ref.listen<Map<String, (bool, DateTime?)>>(iletiPresenceProvider, (_, next) {
+        relay.presence = next;
+        hub.relayChanged();
+      }, fireImmediately: true);
+      hub.useRelay(relay);
     }).catchError((Object _) {}));
   }
   return hub;

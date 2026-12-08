@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,6 +9,7 @@ import 'package:anyware/core/logger.dart';
 import 'package:anyware/features/discovery/domain/device.dart';
 import 'package:anyware/features/kanal/data/kanal_connection.dart';
 import 'package:anyware/features/kanal/data/kanal_platform.dart';
+import 'package:anyware/features/kanal/data/kanal_uzak.dart';
 import 'package:anyware/features/kanal/domain/kanal_models.dart';
 import 'package:anyware/features/pairing/data/trust_store.dart';
 
@@ -23,6 +25,8 @@ class KanalStore {
   static const _notifications = 'kanal_bildirim_v1';
   static const _muted = 'kanal_kapali_uygulamalar_v1';
   static const _apps = 'kanal_uygulamalar_v1';
+  static const _telephony = 'kanal_telefon_v1';
+  static const _known = 'kanal_bilinen_v1';
 
   KanalSettings load() {
     var apps = <String, String>{};
@@ -37,14 +41,22 @@ class KanalStore {
       sendNotifications: _prefs.getBool(_notifications) ?? true,
       mutedApps: (_prefs.getStringList(_muted) ?? const []).toSet(),
       knownApps: apps,
+      telephony: (_prefs.getStringList(_telephony) ?? const []).where(TelFeature.all.contains).toSet(),
     );
   }
+
+  /// Computers seen on the network listing "kanal": only these are tried
+  /// over the internet.
+  Set<String> loadKnown() => (_prefs.getStringList(_known) ?? const []).toSet();
+
+  Future<void> saveKnown(Set<String> ids) => _prefs.setStringList(_known, ids.toList()..sort());
 
   Future<void> save(KanalSettings s) async {
     await _prefs.setBool(_battery, s.shareBattery);
     await _prefs.setBool(_notifications, s.sendNotifications);
     await _prefs.setStringList(_muted, s.mutedApps.toList()..sort());
     await _prefs.setString(_apps, jsonEncode(s.knownApps));
+    await _prefs.setStringList(_telephony, s.telephony.toList()..sort());
   }
 }
 
@@ -58,6 +70,7 @@ class KanalComputer {
     this.media = const MediaStatus(),
     this.lastError = '',
     this.bluetoothBonded,
+    this.remote = false,
   });
 
   final String id;
@@ -71,7 +84,14 @@ class KanalComputer {
   /// when unknown (no adapter, not Android, not asked yet).
   final bool? bluetoothBonded;
 
+  /// The channel goes over the internet (through the support server).
+  final bool remote;
+
   bool get connected => state == KanalState.bagli;
+
+  /// "Bilgisayarı kullan" works: on the network, or over the internet when
+  /// the computer allows it there too (`uzakDenetim`).
+  bool get canUse => connected && (!remote || (hello?.remoteControl ?? false));
 }
 
 /// All the channels: one to each paired LifeOS computer on the network that
@@ -93,7 +113,12 @@ class KanalHub extends ChangeNotifier {
     this.pongWait = const Duration(seconds: 30),
     this.firstDelay = const Duration(seconds: 2),
     this.maxDelay = const Duration(minutes: 5),
-  }) : _settings = store.load() {
+    this.remoteAfter = const Duration(seconds: 30),
+    this.remoteFirstDelay = const Duration(seconds: 15),
+    this.remoteMaxDelay = const Duration(minutes: 10),
+    this.remoteInner,
+  })  : _settings = store.load(),
+        _known = store.loadKnown() {
     trust.addListener(_onTrustChanged);
   }
 
@@ -115,6 +140,19 @@ class KanalHub extends ChangeNotifier {
   final Duration firstDelay;
   final Duration maxDelay;
 
+  /// How long a computer is away from the network (or not seen since the
+  /// start) before the channel goes over the internet.
+  final Duration remoteAfter;
+
+  /// The backoff over the internet: each attempt is a session on the server
+  /// (at most 6 in 10 minutes), so it starts slower than on the network.
+  final Duration remoteFirstDelay;
+  final Duration remoteMaxDelay;
+
+  /// Opens the TLS WebSocket to the loopback end over the internet (tests;
+  /// else pinnedConnect with a longer wait).
+  final KanalConnector? remoteInner;
+
   String? _localId;
   String? _fingerprint;
   bool _disposed = false;
@@ -127,6 +165,19 @@ class KanalHub extends ChangeNotifier {
   final Map<String, PilFilter> _pil = {};
   final Map<String, MediaStatus> _media = {};
   final Map<String, bool?> _bonded = {};
+
+  // over the internet
+  KanalRelay? _relay;
+  final Set<String> _known;
+  DateTime? _startedAt;
+  final Map<String, DateTime> _leftAt = {};
+  Timer? _remoteCheck;
+  DateTime? _remoteDue;
+
+  // SMS, calls, contacts
+  final Set<String> _granted = {};
+  Map<String, Set<String>> _telPackages = const {};
+  StreamSubscription<TelEvent>? _telSub;
 
   /// Notifications sent, by key → what was sent (an unchanged update is not
   /// sent again).
@@ -150,7 +201,19 @@ class KanalHub extends ChangeNotifier {
         KanalKind.cal,
         KanalKind.girdi,
         KanalKind.medya,
+        for (final f in TelFeature.all)
+          if (telephonyActive(f)) f,
       ];
+
+  Map<String, dynamic> get _hello =>
+      KanalMessage.merhaba(version: appVersion, platform: platformName, features: features);
+
+  /// Whether phone feature [f] (sms, arama, rehber) is on and allowed.
+  bool telephonyActive(String f) =>
+      _settings.telephony.contains(f) && _granted.contains(f) && platform.telephonyFeatures.contains(f);
+
+  /// Whether [f]'s permissions are granted (as last checked).
+  bool telephonyGranted(String f) => _granted.contains(f);
 
   List<KanalComputer> get computers => [
         for (final c in _connections.values)
@@ -162,6 +225,7 @@ class KanalHub extends ChangeNotifier {
             media: _media[c.target.id] ?? const MediaStatus(),
             lastError: c.lastError,
             bluetoothBonded: _bonded[c.target.id],
+            remote: c.route == KanalRoute.uzak || (c.computerHello?.remote ?? false),
           ),
       ];
 
@@ -178,8 +242,11 @@ class KanalHub extends ChangeNotifier {
   void begin(String localId, {String? fingerprint}) {
     _localId = localId;
     _fingerprint = fingerprint;
+    _startedAt ??= DateTime.now();
     if (platform.hasNotifications) unawaited(refreshAccess());
+    if (platform.telephonyFeatures.isNotEmpty) unawaited(refreshTelephony());
     onDevices(_live);
+    _scheduleRemoteCheck(remoteAfter);
   }
 
   /// Whether [d] gets a channel: paired with a token, its certificate
@@ -213,40 +280,156 @@ class KanalHub extends ChangeNotifier {
         pin: paired.fingerprint!,
         token: paired.token!,
       );
+      if (_known.add(d.id)) unawaited(store.saveKnown(_known));
+      _leftAt.remove(d.id);
       final existing = _connections[d.id];
       if (existing == null) {
-        final connection = KanalConnection(
-          target: target,
-          localId: localId,
-          fingerprint: _fingerprint,
-          hello: KanalMessage.merhaba(version: appVersion, platform: platformName, features: features),
-          onMessage: _onMessage,
-          onOpen: _onOpen,
-          onChange: _onChange,
+        final connection = _newConnection(target, localId);
+        _present.add(d.id);
+        connection.reachable();
+      } else if (existing.route != KanalRoute.lan) {
+        // back on the network: the internet channel closes, this one opens
+        _present.add(d.id);
+        existing.useRoute(
+          KanalRoute.lan,
           connector: connector,
-          pingEvery: pingEvery,
-          pongWait: pongWait,
+          target: target,
           firstDelay: firstDelay,
           maxDelay: maxDelay,
         );
-        _connections[d.id] = connection;
-        _present.add(d.id);
-        connection.reachable();
+        existing.reachable();
       } else {
         existing.update(target);
         if (_present.add(d.id)) existing.reachable(); // seen again
       }
     }
+    var left = false;
     for (final id in _present.toList()) {
       if (!here.containsKey(id)) {
         _present.remove(id);
+        _leftAt[id] = DateTime.now();
         _connections[id]?.unreachable();
+        left = true;
       }
     }
+    if (left) _scheduleRemoteCheck(remoteAfter);
     _notify();
   }
 
-  void _onTrustChanged() => onDevices(_live);
+  KanalConnection _newConnection(KanalTarget target, String localId) {
+    final connection = KanalConnection(
+      target: target,
+      localId: localId,
+      fingerprint: _fingerprint,
+      hello: _hello,
+      onMessage: _onMessage,
+      onOpen: _onOpen,
+      onChange: _onChange,
+      connector: connector,
+      pingEvery: pingEvery,
+      pongWait: pongWait,
+      firstDelay: firstDelay,
+      maxDelay: maxDelay,
+    );
+    _connections[target.id] = connection;
+    return connection;
+  }
+
+  void _onTrustChanged() {
+    onDevices(_live);
+    _evaluateRemote();
+  }
+
+  // ── over the internet ───────────────────────────────────────────────
+
+  /// The way over the internet (İleti's mailbox on the support server).
+  void useRelay(KanalRelay relay) {
+    _relay = relay;
+    _evaluateRemote();
+  }
+
+  /// The relay's view changed (who is online, the mailbox on or off).
+  void relayChanged() => _evaluateRemote();
+
+  void _scheduleRemoteCheck(Duration after) {
+    if (_disposed) return;
+    final due = DateTime.now().add(after);
+    final current = _remoteDue;
+    if (current != null && _remoteCheck != null && current.isBefore(due)) return;
+    _remoteCheck?.cancel();
+    _remoteDue = due;
+    _remoteCheck = Timer(after, () {
+      _remoteCheck = null;
+      _remoteDue = null;
+      _evaluateRemote();
+    });
+  }
+
+  /// Network first: a paired computer that lists "kanal", is not on this
+  /// network and has not been for [remoteAfter], whose box is known and
+  /// which is online gets its channel over the internet. One that is no
+  /// longer online (or the mailbox was turned off) is not tried any more.
+  void _evaluateRemote() {
+    final localId = _localId;
+    if (_disposed || localId == null) return;
+    final relay = _relay;
+    final now = DateTime.now();
+    Duration? soonest;
+    var changed = false;
+    for (final paired in trust.devices) {
+      final id = paired.id;
+      if (_present.contains(id)) continue;
+      final c = _connections[id];
+      final usable = relay != null &&
+          relay.enabled &&
+          _known.contains(id) &&
+          !paired.isLegacy &&
+          paired.isPinned &&
+          relay.canReach(id) &&
+          relay.online(id);
+      if (!usable) {
+        if (c != null && c.route == KanalRoute.uzak && c.wanted) {
+          c.unreachable();
+          changed = true;
+        }
+        continue;
+      }
+      if (c != null && c.route == KanalRoute.uzak) {
+        if (!c.wanted) c.reachable();
+        continue;
+      }
+      if (c != null && c.state == KanalState.bagli) continue; // the network channel still works
+      final away = now.difference(_leftAt[id] ?? _startedAt ?? now);
+      if (away < remoteAfter) {
+        final rest = remoteAfter - away;
+        if (soonest == null || rest < soonest) soonest = rest;
+        continue;
+      }
+      final target = c?.target ??
+          KanalTarget(
+            id: id,
+            name: paired.name,
+            ip: InternetAddress.loopbackIPv4.address,
+            port: 0,
+            pin: paired.fingerprint!,
+            token: paired.token!,
+          );
+      final connection = c ?? _newConnection(target, localId);
+      connection.useRoute(
+        KanalRoute.uzak,
+        connector: remoteConnector(relay, id, inner: remoteInner ?? _defaultRemoteInner),
+        firstDelay: remoteFirstDelay,
+        maxDelay: remoteMaxDelay,
+      );
+      connection.reachable();
+      changed = true;
+    }
+    if (soonest != null) _scheduleRemoteCheck(soonest);
+    if (changed) _notify();
+  }
+
+  static Future<WebSocket> _defaultRemoteInner(Uri url, Map<String, String> headers, String pin) =>
+      pinnedConnect(url, headers, pin, timeout: const Duration(seconds: 60));
 
   void _drop(String id) {
     final c = _connections.remove(id);
@@ -254,6 +437,7 @@ class KanalHub extends ChangeNotifier {
     _pil.remove(id);
     _media.remove(id);
     _bonded.remove(id);
+    _leftAt.remove(id);
     if (c != null) unawaited(c.dispose());
     _updateSubscriptions();
   }
@@ -265,6 +449,8 @@ class KanalHub extends ChangeNotifier {
       _connections[id]?.reachable();
     }
     if (platform.hasNotifications) unawaited(refreshAccess());
+    if (platform.telephonyFeatures.isNotEmpty) unawaited(refreshTelephony());
+    _evaluateRemote();
   }
 
   // ── what the computers say ──────────────────────────────────────────
@@ -324,7 +510,159 @@ class KanalHub extends ChangeNotifier {
           about: '${m['about'] ?? ''}',
           message: '${m['message'] ?? ''}',
         ));
+      case KanalKind.iste:
+        final what = '${m['what'] ?? ''}';
+        unawaited(_sendList(c, what));
+      case KanalKind.smsGonder:
+        unawaited(_sendSms(c, m));
+      case KanalKind.smsOkundu:
+        final ids = [for (final x in (m['ids'] is List ? m['ids'] as List : const [])) '$x'];
+        if (telephonyActive(TelFeature.sms) && ids.isNotEmpty) unawaited(platform.markSmsRead(ids));
+      case KanalKind.aramaYap:
+        final number = '${m['number'] ?? ''}'.trim();
+        if (telephonyActive(TelFeature.arama) && number.isNotEmpty) {
+          unawaited(platform.placeCall(number).then((ok) {
+            if (!ok) _log.info('Could not call');
+          }));
+        }
+      case KanalKind.aramaCevapla:
+        if (telephonyActive(TelFeature.arama)) unawaited(platform.answerCall());
+      case KanalKind.aramaReddet || KanalKind.aramaKapat:
+        if (telephonyActive(TelFeature.arama)) unawaited(platform.endCall());
     }
+  }
+
+  // ── SMS, calls, contacts ────────────────────────────────────────────
+
+  /// The list [what] (`iste`'s sms, arama-gecmisi, rehber) to [c], if that
+  /// feature is on.
+  Future<void> _sendList(KanalConnection c, String what) async {
+    try {
+      switch (what) {
+        case IsteWhat.sms when telephonyActive(TelFeature.sms):
+          final threads = await platform.smsThreads();
+          c.send(KanalMessage.smsListe(threads));
+        case IsteWhat.aramaGecmisi when telephonyActive(TelFeature.arama):
+          final calls = await platform.callLog();
+          c.send(KanalMessage.aramaGecmisi(calls));
+        case IsteWhat.rehber when telephonyActive(TelFeature.rehber):
+          final contacts = await platform.contacts();
+          c.send(KanalMessage.rehber(contacts));
+      }
+    } catch (e) {
+      _log.warning('$what: $e');
+    }
+  }
+
+  Future<void> _sendSms(KanalConnection c, Map<String, dynamic> m) async {
+    final ref = '${m['ref'] ?? ''}';
+    final number = '${m['number'] ?? ''}'.trim();
+    final body = '${m['text'] ?? ''}';
+    if (!telephonyActive(TelFeature.sms)) {
+      c.send(KanalMessage.smsSonuc(ref, false, 'SMS bu telefonda kapalı'));
+      return;
+    }
+    if (number.isEmpty || body.isEmpty) {
+      c.send(KanalMessage.smsSonuc(ref, false, 'numara ya da metin boş'));
+      return;
+    }
+    String? error;
+    try {
+      error = await platform.sendSms(number, body);
+    } catch (e) {
+      error = '$e';
+    }
+    c.send(KanalMessage.smsSonuc(ref, error == null, error ?? ''));
+  }
+
+  void _onTelephony(TelEvent event) {
+    final message = switch (event) {
+      SmsReceived(:final message) when telephonyActive(TelFeature.sms) => KanalMessage.smsYeni(message),
+      CallStateChanged(:final call) when telephonyActive(TelFeature.arama) => KanalMessage.arama(call),
+      _ => null,
+    };
+    if (message == null) return;
+    for (final c in _connections.values) {
+      c.send(message);
+    }
+  }
+
+  /// Checks which phone features are allowed now (the user may have changed
+  /// it in the system settings) and which apps are the default SMS app and
+  /// dialer.
+  Future<void> refreshTelephony() async {
+    final before = {for (final f in TelFeature.all) if (telephonyActive(f)) f};
+    for (final f in platform.telephonyFeatures) {
+      if (await platform.telephonyGranted(f)) {
+        _granted.add(f);
+      } else {
+        _granted.remove(f);
+      }
+    }
+    try {
+      _telPackages = await platform.telephonyPackages();
+    } catch (_) {}
+    if (_disposed) return;
+    final after = {for (final f in TelFeature.all) if (telephonyActive(f)) f};
+    if (before.length != after.length || !before.containsAll(after)) _featuresChanged();
+    _notify();
+  }
+
+  /// Turns phone feature [f] on (asking for its permissions) or off; false
+  /// when the permissions were refused.
+  Future<bool> setTelephony(String f, bool on) async {
+    if (!platform.telephonyFeatures.contains(f)) return false;
+    if (on) {
+      final granted = await platform.telephonyGranted(f) || await platform.requestTelephony(f);
+      if (!granted) {
+        _granted.remove(f);
+        _notify();
+        return false;
+      }
+      _granted.add(f);
+      try {
+        _telPackages = await platform.telephonyPackages();
+      } catch (_) {}
+    }
+    final next = {..._settings.telephony};
+    on ? next.add(f) : next.remove(f);
+    await _save(_settings.copyWith(telephony: next));
+    _featuresChanged();
+    if (on) {
+      // the computers asked for the lists when the channel opened; this one is new to them
+      final what = switch (f) {
+        TelFeature.sms => IsteWhat.sms,
+        TelFeature.arama => IsteWhat.aramaGecmisi,
+        _ => IsteWhat.rehber,
+      };
+      for (final c in _connections.values) {
+        if (c.state == KanalState.bagli) unawaited(_sendList(c, what));
+      }
+    }
+    return true;
+  }
+
+  Future<void> openAppSettings() => platform.openAppSettings();
+
+  /// This phone's features changed: every channel's merhaba is the new one,
+  /// and open channels get it again (the computer takes the new features).
+  void _featuresChanged() {
+    final hello = _hello;
+    for (final c in _connections.values) {
+      c.hello = hello;
+      c.send(hello);
+    }
+    _updateSubscriptions();
+  }
+
+  /// Whether [app]'s notifications stay on the phone: the default SMS app's
+  /// while sms is on, the dialer's while arama is (the computer shows those
+  /// itself).
+  bool _handledElsewhere(String app) {
+    for (final MapEntry(key: f, value: packages) in _telPackages.entries) {
+      if (packages.contains(app) && telephonyActive(f)) return true;
+    }
+    return false;
   }
 
   // ── what this phone sends ───────────────────────────────────────────
@@ -367,6 +705,7 @@ class KanalHub extends ChangeNotifier {
           _notify();
         }
         if (!_settings.sendNotifications || _settings.mutedApps.contains(n.app)) return;
+        if (_handledElsewhere(n.app)) return;
         if (n.title.isEmpty && n.text.isEmpty) return;
         if (_sentNotes[n.key] == n.content) return;
         var sent = false;
@@ -400,6 +739,14 @@ class KanalHub extends ChangeNotifier {
       unawaited(_notesSub?.cancel());
       _notesSub = null;
       if (!open) _sentNotes.clear(); // a new channel starts with nothing shown
+    }
+    if (open && (telephonyActive(TelFeature.sms) || telephonyActive(TelFeature.arama))) {
+      _telSub ??= platform.telephonyEvents.listen(_onTelephony, onError: (Object e) {
+        _log.warning('Telephony: $e');
+      });
+    } else {
+      unawaited(_telSub?.cancel());
+      _telSub = null;
     }
   }
 
@@ -478,8 +825,10 @@ class KanalHub extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     trust.removeListener(_onTrustChanged);
+    _remoteCheck?.cancel();
     unawaited(_batterySub?.cancel());
     unawaited(_notesSub?.cancel());
+    unawaited(_telSub?.cancel());
     for (final c in _connections.values) {
       unawaited(c.dispose());
     }
