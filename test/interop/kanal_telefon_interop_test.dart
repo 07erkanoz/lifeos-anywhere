@@ -72,10 +72,11 @@ void main() {
         ..log = [CallEntry.fromMap({'name': 'Ayşe', 'number': '+905551112233', 'type': 3, 'when': when})!]
         ..people = const [PhoneContact(name: 'Ayşe Yılmaz', numbers: ['+905551112233'])];
       platform.granted.addAll(TelFeature.all);
+      final clipboard = FakeClipboard();
       final hub = KanalHub(
         trust: store,
         platform: platform,
-        clipboard: FakeClipboard(),
+        clipboard: clipboard,
         battery: FakeBattery(),
         store: KanalStore(prefs),
         text: (k) => k,
@@ -84,6 +85,7 @@ void main() {
         firstDelay: const Duration(milliseconds: 50),
       )..begin('telefon-1');
       addTearDown(hub.dispose);
+      await hub.setSynced(computerId, true);
       for (final feature in TelFeature.all) {
         expect(await hub.setTelephony(feature, true), isTrue);
       }
@@ -141,6 +143,21 @@ void main() {
       // an SMS written on the computer goes out from the phone
       await peer(['komut', root, '$port', 'telefon-1', 'sms-gonder', 'ref=r1', 'number=+905551112233', 'text=Geliyorum']);
       await until(() => platform.calls.contains('sms +905551112233 Geliyorum'));
+
+      // syncing with this computer turned off on the phone: LifeOS Phone no longer has it, the computer's commands
+      // beyond the clipboard are refused, the clipboard still goes
+      await hub.setSynced(computerId, false);
+      List phones = [1];
+      final off = DateTime.now().add(const Duration(seconds: 10));
+      while (DateTime.now().isBefore(off) && phones.isNotEmpty) {
+        phones = (await peer(['telefon', root, 'telefon-1']))['state']['phones'] as List;
+      }
+      expect(phones, isEmpty);
+      final refused = await peer(['komut', root, '$port', 'telefon-1', 'cal']);
+      expect('${refused['error']}', contains('eşitlenmiyor'));
+      await peer(['komut', root, '$port', 'telefon-1', 'pano', 'ortak metin']);
+      await until(() => clipboard.value == 'ortak metin');
+      expect(platform.calls.where((c) => c.startsWith('ring')), isEmpty);
       await server.stdin.close();
     },
     skip: lifeosArch == null ? 'LIFEOS_ARCH is not set' : false,

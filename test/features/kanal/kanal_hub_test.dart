@@ -36,7 +36,7 @@ void main() {
   setUp(() async {
     computer = FakeComputer(identity);
     await computer.start();
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'kanal_esitlenen_v1': ['pc']});
     final prefs = await SharedPreferences.getInstance();
     trust = TrustStore(prefs);
     token = trust.newToken();
@@ -216,6 +216,49 @@ void main() {
     platform.notes.add(NotificationPosted(note('d', 'com.whatsapp', 'Kapalıyken')));
     await settle();
     expect(computer.of('bildirim'), hasLength(2));
+  });
+
+  test('a computer not synced with gets the clipboard only, until the user turns syncing on', () async {
+    await hub.setSynced('pc', false);
+    battery.reading = const BatteryReading(80, false);
+    await open();
+    await settle();
+    expect(computer.of('merhaba').single['features'], ['pano']);
+    expect(computer.of('pil'), isEmpty);
+    expect(hub.computer('pc')!.synced, isFalse);
+    expect(hub.computer('pc')!.canUse, isFalse);
+    expect(battery.listeners, 0); // nothing open that wants it
+
+    // notifications are not sent; what it asks beyond the clipboard is not done
+    platform.notes.add(NotificationPosted(const PhoneNotification(
+        key: 'a', app: 'com.whatsapp', appName: 'WhatsApp', title: 'Ayşe', text: 'gizli', time: 1)));
+    computer.send({'t': 'cal'});
+    computer.send({'t': 'kapat', 'key': 'x'});
+    computer.send({'t': 'iste', 'what': 'sms'});
+    computer.send({'t': 'pano', 'text': 'ortak'});
+    await until(() => clipboard.value == 'ortak');
+    await settle();
+    expect(computer.of('bildirim'), isEmpty);
+    expect(platform.calls.where((c) => c.startsWith('ring') || c.startsWith('dismiss')), isEmpty);
+    clipboard.value = 'telefondan';
+    expect(await hub.sendClipboard('pc'), isTrue);
+    await until(() => computer.of('pano').isNotEmpty);
+
+    // synced: the whole merhaba again, and the battery at once
+    await hub.setSynced('pc', true);
+    await until(() => computer.of('pil').isNotEmpty);
+    expect(computer.of('merhaba').last['features'], containsAll(['pil', 'pano', 'cal', 'girdi', 'medya']));
+    expect(hub.computer('pc')!.canUse, isTrue);
+    expect(battery.listeners, 1);
+    computer.send({'t': 'cal'});
+    await until(() => platform.calls.contains('ring Arıyor / Durdur'));
+
+    // and off again: kept for the next start
+    await hub.setSynced('pc', false);
+    await until(() => computer.of('merhaba').length == 3);
+    expect(computer.of('merhaba').last['features'], ['pano']);
+    expect(battery.listeners, 0);
+    expect(KanalStore(await SharedPreferences.getInstance()).loadSynced(), isEmpty);
   });
 
   test('girdi and medya go as they are', () async {

@@ -104,7 +104,16 @@ class _KanalScreenState extends ConsumerState<KanalScreen> with WidgetsBindingOb
         trailing: c.canUse ? Icon(Icons.chevron_right_rounded, color: ui.muted) : null,
         onTap: c.canUse ? () => _openRemote(context, c.id) : null,
       ));
-      if (Platform.isAndroid && c.connected && c.bluetoothBonded == false) {
+      // the clipboard goes to every computer; the rest only to the ones chosen here
+      computerRows.add(SwitchListTile(
+        key: ValueKey('kanal-esitle-${c.id}'),
+        contentPadding: const EdgeInsetsDirectional.only(start: 68, end: 16),
+        title: Text(t('kanalSync'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+        subtitle: Text(t('kanalSyncDesc'), style: subStyle),
+        value: c.synced,
+        onChanged: (on) => hub.setSynced(c.id, on),
+      ));
+      if (Platform.isAndroid && c.synced && c.connected && c.bluetoothBonded == false) {
         computerRows.add(Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           child: Align(
@@ -125,7 +134,7 @@ class _KanalScreenState extends ConsumerState<KanalScreen> with WidgetsBindingOb
       ));
     }
 
-    final connected = computers.where((c) => c.connected).toList();
+    final connected = computers.where((c) => c.connected && c.synced).toList();
     final usable = connected.where((c) => c.canUse).toList();
     final apps = s.knownApps.entries.toList()
       ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
@@ -143,6 +152,10 @@ class _KanalScreenState extends ConsumerState<KanalScreen> with WidgetsBindingOb
         ),
         SectionHeader(t('kanalComputers')),
         Panel(children: computerRows),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+          child: Text(t('kanalSyncNote'), style: subStyle),
+        ),
 
         if (connected.isNotEmpty) ...[
           const SizedBox(height: 12),

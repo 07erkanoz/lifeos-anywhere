@@ -27,6 +27,7 @@ class KanalStore {
   static const _apps = 'kanal_uygulamalar_v1';
   static const _telephony = 'kanal_telefon_v1';
   static const _known = 'kanal_bilinen_v1';
+  static const _synced = 'kanal_esitlenen_v1';
 
   KanalSettings load() {
     var apps = <String, String>{};
@@ -51,6 +52,12 @@ class KanalStore {
 
   Future<void> saveKnown(Set<String> ids) => _prefs.setStringList(_known, ids.toList()..sort());
 
+  /// Computers the user chose to sync with (everything beyond the
+  /// clipboard); none at first.
+  Set<String> loadSynced() => (_prefs.getStringList(_synced) ?? const []).toSet();
+
+  Future<void> saveSynced(Set<String> ids) => _prefs.setStringList(_synced, ids.toList()..sort());
+
   Future<void> save(KanalSettings s) async {
     await _prefs.setBool(_battery, s.shareBattery);
     await _prefs.setBool(_notifications, s.sendNotifications);
@@ -71,6 +78,7 @@ class KanalComputer {
     this.lastError = '',
     this.bluetoothBonded,
     this.remote = false,
+    this.synced = false,
   });
 
   final String id;
@@ -87,17 +95,24 @@ class KanalComputer {
   /// The channel goes over the internet (through the support server).
   final bool remote;
 
+  /// The user chose to sync with this computer: battery, notifications,
+  /// SMS, calls, contacts, ringing, using it, the internet route. Without
+  /// it the channel carries the clipboard only.
+  final bool synced;
+
   bool get connected => state == KanalState.bagli;
 
-  /// "Bilgisayarı kullan" works: on the network, or over the internet when
-  /// the computer allows it there too (`uzakDenetim`).
-  bool get canUse => connected && (!remote || (hello?.remoteControl ?? false));
+  /// "Bilgisayarı kullan" works: synced, on the network, or over the
+  /// internet when the computer allows it there too (`uzakDenetim`).
+  bool get canUse => synced && connected && (!remote || (hello?.remoteControl ?? false));
 }
 
 /// All the channels: one to each paired LifeOS computer on the network that
-/// lists "kanal" and whose certificate is pinned. Sends the battery and the
-/// notifications to every open channel, and does what the computers ask
-/// (ring, answer or dismiss a notification, set the clipboard).
+/// lists "kanal" and whose certificate is pinned. The clipboard goes to and
+/// from every one of them (as files and messages do, outside the channel);
+/// everything else only with the computers the user chose to sync with
+/// ([synced]): the battery, the notifications, SMS, calls and contacts,
+/// ringing, using the computer, and the channel over the internet.
 class KanalHub extends ChangeNotifier {
   KanalHub({
     required this.trust,
@@ -118,7 +133,8 @@ class KanalHub extends ChangeNotifier {
     this.remoteMaxDelay = const Duration(minutes: 10),
     this.remoteInner,
   })  : _settings = store.load(),
-        _known = store.loadKnown() {
+        _known = store.loadKnown(),
+        _synced = store.loadSynced() {
     trust.addListener(_onTrustChanged);
   }
 
@@ -166,6 +182,9 @@ class KanalHub extends ChangeNotifier {
   final Map<String, MediaStatus> _media = {};
   final Map<String, bool?> _bonded = {};
 
+  /// Computers synced with (see [isSynced]).
+  final Set<String> _synced;
+
   // over the internet
   KanalRelay? _relay;
   final Set<String> _known;
@@ -205,8 +224,19 @@ class KanalHub extends ChangeNotifier {
           if (telephonyActive(f)) f,
       ];
 
-  Map<String, dynamic> get _hello =>
-      KanalMessage.merhaba(version: appVersion, platform: platformName, features: features);
+  /// What a computer that is not synced with is told: the clipboard only.
+  static const List<String> clipboardOnly = [KanalKind.pano];
+
+  /// The merhaba computer [id] gets.
+  Map<String, dynamic> _helloFor(String id) => KanalMessage.merhaba(
+      version: appVersion, platform: platformName, features: isSynced(id) ? features : clipboardOnly);
+
+  /// Whether the user chose to sync with computer [id].
+  bool isSynced(String id) => _synced.contains(id);
+
+  /// The open channels to computers synced with.
+  Iterable<KanalConnection> get _syncedOpen =>
+      _connections.values.where((c) => c.state == KanalState.bagli && isSynced(c.target.id));
 
   /// Whether phone feature [f] (sms, arama, rehber) is on and allowed.
   bool telephonyActive(String f) =>
@@ -226,6 +256,7 @@ class KanalHub extends ChangeNotifier {
             lastError: c.lastError,
             bluetoothBonded: _bonded[c.target.id],
             remote: c.route == KanalRoute.uzak || (c.computerHello?.remote ?? false),
+            synced: isSynced(c.target.id),
           ),
       ];
 
@@ -237,6 +268,10 @@ class KanalHub extends ChangeNotifier {
   }
 
   bool get anyOpen => _connections.values.any((c) => c.state == KanalState.bagli);
+
+  /// Whether a channel to a computer synced with is open (the battery,
+  /// notification and telephony listeners run only then).
+  bool get anySyncedOpen => _syncedOpen.isNotEmpty;
 
   /// Starts with this phone's device id (and its certificate fingerprint).
   void begin(String localId, {String? fingerprint}) {
@@ -321,7 +356,7 @@ class KanalHub extends ChangeNotifier {
       target: target,
       localId: localId,
       fingerprint: _fingerprint,
-      hello: _hello,
+      hello: _helloFor(target.id),
       onMessage: _onMessage,
       onOpen: _onOpen,
       onChange: _onChange,
@@ -382,6 +417,7 @@ class KanalHub extends ChangeNotifier {
       final c = _connections[id];
       final usable = relay != null &&
           relay.enabled &&
+          isSynced(id) &&
           _known.contains(id) &&
           !paired.isLegacy &&
           paired.isPinned &&
@@ -457,7 +493,7 @@ class KanalHub extends ChangeNotifier {
 
   void _onOpen(KanalConnection c) {
     final filter = _pil.putIfAbsent(c.target.id, PilFilter.new)..reset();
-    if (_settings.shareBattery) unawaited(_sendBattery(c, filter));
+    if (_settings.shareBattery && isSynced(c.target.id)) unawaited(_sendBattery(c, filter));
     _updateSubscriptions();
   }
 
@@ -471,8 +507,13 @@ class KanalHub extends ChangeNotifier {
     _notify();
   }
 
+  /// What a computer not synced with may still send; anything else from it
+  /// is ignored (its merhaba told it this phone offers the clipboard only).
+  static const _alwaysAllowed = {KanalKind.pano, KanalKind.hata};
+
   void _onMessage(KanalConnection c, Map<String, dynamic> m) {
     final id = c.target.id;
+    if (!isSynced(id) && !_alwaysAllowed.contains(m['t'])) return;
     switch (m['t']) {
       case KanalKind.cal:
         _log.info('${c.target.name} rings this phone');
@@ -582,7 +623,7 @@ class KanalHub extends ChangeNotifier {
       _ => null,
     };
     if (message == null) return;
-    for (final c in _connections.values) {
+    for (final c in _syncedOpen) {
       c.send(message);
     }
   }
@@ -635,8 +676,8 @@ class KanalHub extends ChangeNotifier {
         TelFeature.arama => IsteWhat.aramaGecmisi,
         _ => IsteWhat.rehber,
       };
-      for (final c in _connections.values) {
-        if (c.state == KanalState.bagli) unawaited(_sendList(c, what));
+        for (final c in _syncedOpen) {
+        unawaited(_sendList(c, what));
       }
     }
     return true;
@@ -647,12 +688,38 @@ class KanalHub extends ChangeNotifier {
   /// This phone's features changed: every channel's merhaba is the new one,
   /// and open channels get it again (the computer takes the new features).
   void _featuresChanged() {
-    final hello = _hello;
     for (final c in _connections.values) {
+      if (!isSynced(c.target.id)) continue; // its merhaba (the clipboard) is the same
+      final hello = _helloFor(c.target.id);
       c.hello = hello;
       c.send(hello);
     }
     _updateSubscriptions();
+  }
+
+  /// Syncs with computer [id] or stops: its channel gets the new merhaba
+  /// (the computer asks for the lists, or forgets them), the battery goes
+  /// at once, and the internet route is used or left.
+  Future<void> setSynced(String id, bool on) async {
+    if (on ? !_synced.add(id) : !_synced.remove(id)) return;
+    await store.saveSynced(_synced);
+    final c = _connections[id];
+    if (c != null) {
+      final hello = _helloFor(id);
+      c.hello = hello;
+      c.send(hello);
+      if (!on && c.route == KanalRoute.uzak) {
+        _connections.remove(id);
+        _pil.remove(id);
+        _media.remove(id);
+        unawaited(c.dispose());
+      } else if (on && c.state == KanalState.bagli && _settings.shareBattery) {
+        unawaited(_sendBattery(c, _pil.putIfAbsent(id, PilFilter.new)..reset()));
+      }
+    }
+    _updateSubscriptions();
+    _evaluateRemote();
+    _notify();
   }
 
   /// Whether [app]'s notifications stay on the phone: the default SMS app's
@@ -688,8 +755,7 @@ class KanalHub extends ChangeNotifier {
     if (!_settings.shareBattery) return;
     final reading = await battery.read();
     if (reading == null) return;
-    for (final c in _connections.values) {
-      if (c.state != KanalState.bagli) continue;
+    for (final c in _syncedOpen) {
       final filter = _pil.putIfAbsent(c.target.id, PilFilter.new);
       if (filter.take(reading)) c.send(KanalMessage.pil(reading.level, reading.charging));
     }
@@ -709,13 +775,13 @@ class KanalHub extends ChangeNotifier {
         if (n.title.isEmpty && n.text.isEmpty) return;
         if (_sentNotes[n.key] == n.content) return;
         var sent = false;
-        for (final c in _connections.values) {
+        for (final c in _syncedOpen) {
           if (c.send(n.toMessage())) sent = true;
         }
         if (sent) _sentNotes[n.key] = n.content;
       case NotificationRemoved(:final key):
         if (_sentNotes.remove(key) == null) return;
-        for (final c in _connections.values) {
+        for (final c in _syncedOpen) {
           c.send(KanalMessage.bildirimKalkti(key));
         }
     }
@@ -724,7 +790,7 @@ class KanalHub extends ChangeNotifier {
   /// The battery and the notification listener only while a channel is open.
   void _updateSubscriptions() {
     if (_disposed) return;
-    final open = anyOpen;
+    final open = anySyncedOpen;
     if (open && _settings.shareBattery) {
       _batterySub ??= battery.changes.listen((_) => unawaited(_onBatteryNudge()));
     } else {
@@ -762,10 +828,8 @@ class KanalHub extends ChangeNotifier {
   Future<void> setShareBattery(bool on) async {
     await _save(_settings.copyWith(shareBattery: on));
     if (on) {
-      for (final c in _connections.values) {
-        if (c.state == KanalState.bagli) {
-          unawaited(_sendBattery(c, _pil.putIfAbsent(c.target.id, PilFilter.new)..reset()));
-        }
+      for (final c in _syncedOpen) {
+        unawaited(_sendBattery(c, _pil.putIfAbsent(c.target.id, PilFilter.new)..reset()));
       }
     }
   }

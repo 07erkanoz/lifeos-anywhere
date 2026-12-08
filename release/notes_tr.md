@@ -1,6 +1,4 @@
-- LifeOS bağlantısı internetten de çalışır: bilgisayar aynı ağda değilken telefon ona LifeOS sunucusu üzerinden bağlanır (sunucu içeriği okuyamaz); ağa dönünce kendiliğinden ağdan devam eder. Ekranda "İnternetten bağlı" görünür.
-- Bilgisayarı internetten kullanmak için bilgisayarda "İnternetten de kullanabilsin" açılmalıdır.
-- Mesajlar (SMS) bilgisayarda: SMS'ler LifeOS Telefon'da görünür, oradan yazılıp gönderilir; yeni gelen SMS bilgisayarda bildirilir.
-- Aramalar bilgisayarda: arama geçmişi, gelen arama; bilgisayardan arama, cevaplama ve reddetme.
-- Rehber bilgisayara gider (adlar ve numaralar).
-- Her biri Ayarlar › LifeOS bağlantısı'nda ayrı ayrı açılır; izin yalnız açarken istenir. (Android)
+- Hangi bilgisayarla eşitleneceğini siz seçersiniz: Ayarlar › LifeOS bağlantısı'nda her bilgisayarın altında "Bu bilgisayarla eşitle" vardır, başta kapalıdır.
+- Pano, dosya ve mesajlar eskisi gibi her eşli bilgisayara gider.
+- Bildirimler, pil, SMS, aramalar, rehber, telefonu çaldırma, bilgisayarı telefondan kullanma ve internetten bağlantı yalnız eşitlemeyi açtığınız bilgisayarlara gider.
+- Güncellemeden sonra eşitleme her bilgisayarda kapalı başlar: kullandığınız bilgisayar için bir kez açın.

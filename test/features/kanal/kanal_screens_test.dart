@@ -26,6 +26,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'app_settings': jsonEncode(settings.toJson()),
       'kanal_uygulamalar_v1': jsonEncode({'com.whatsapp': 'WhatsApp'}),
+      'kanal_esitlenen_v1': ['pc'],
     });
     final prefs = await SharedPreferences.getInstance();
     final trust = TrustStore(prefs);

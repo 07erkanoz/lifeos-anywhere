@@ -102,8 +102,8 @@ void main() {
           capabilities: const ['pairing-token', 'tls', 'kanal'],
         );
 
-    Future<void> make({List<String> known = const ['pc']}) async {
-      SharedPreferences.setMockInitialValues({'kanal_bilinen_v1': known});
+    Future<void> make({List<String> known = const ['pc'], List<String> synced = const ['pc']}) async {
+      SharedPreferences.setMockInitialValues({'kanal_bilinen_v1': known, 'kanal_esitlenen_v1': synced});
       final prefs = await SharedPreferences.getInstance();
       trust = TrustStore(prefs);
       await trust.trust(
@@ -207,6 +207,23 @@ void main() {
       hub.relayChanged();
       await until(() => hub.computer('pc')?.connected ?? false);
       expect(hub.computer('pc')!.remote, isTrue);
+    });
+
+    test('only a computer the user syncs with goes over the internet; unsynced, its channel there closes', () async {
+      await make(synced: const []);
+      hub
+        ..useRelay(relay)
+        ..begin('telefon-1');
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(relay.opens, 0);
+      await hub.setSynced('pc', true);
+      await until(() => hub.computer('pc')?.connected ?? false);
+      expect(hub.computer('pc')!.remote, isTrue);
+      await hub.setSynced('pc', false);
+      await until(() => relay.closes == 1);
+      expect(hub.computer('pc'), isNull);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(relay.opens, 1);
     });
 
     test('failures back off, slower than on the network; offline stops the attempts', () async {

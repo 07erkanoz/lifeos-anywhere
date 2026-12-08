@@ -25,6 +25,17 @@ One channel to each device that is
 
 Anything else gets no connection, and nothing is ever sent without TLS. Phones only (Android, not TV; iOS).
 
+**Which computers it syncs with (2.3.1).** The clipboard goes to and from every one of these computers, as files and
+messages do (outside the channel). Everything else is only for the computers the user turns on, one by one, on the
+LifeOS bağlantısı screen ("Bu bilgisayarla eşitle", `kanal_esitlenen_v1`; none at first): the battery,
+notifications, SMS, calls and contacts, ringing, using the computer (`girdi`, `medya`) and the channel over the
+internet (§10). To a computer it does not sync with, the phone's `merhaba` lists `features: ["pano"]`; it sends
+nothing else there, and of what that computer sends it takes only `pano` and `hata`. Turned on or off on an open
+channel, the phone sends its `merhaba` again with the new list (§4). LifeOS (`telefon_kanal.NEEDS`) likewise neither
+takes nor asks for what the phone did not list, refuses its own commands for it (`409`, "eşitlenmiyor"), drops the
+battery, notifications and a showing call when they leave the list, and shows "Telefonu çaldır" only when `cal` is
+there.
+
 ## 2. Connection
 
 ```
@@ -161,6 +172,7 @@ only passes bytes on: inside is the same TLS with the same pinned certificate, t
 
 **When.** Network first. A computer gets its channel over the internet only when all of these hold:
 
+- the user syncs with it (§1),
 - it is paired with a token and pinned (as in §1), and was seen on the network listing `kanal` at least once (the
   phone remembers these: `kanal_bilinen_v1`);
 - discovery has not seen it for **30 s** (since the app started, or since it left the network), and no channel on
