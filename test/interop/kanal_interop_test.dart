@@ -131,18 +131,19 @@ void main() {
       await until(() => got.any((m) => m['t'] == KanalKind.pano));
       expect(got.lastWhere((m) => m['t'] == KanalKind.pano)['text'], 'bilgisayardan şifreli');
 
-      // medya: an answer (no media player in the test: an empty one). girdi
-      // is not tried: telefon_kanal.remote() takes _Kanal.lock and then
-      // notifier() takes it again in Remote.__init__, which hangs the
-      // server's channel (reported; docs/kanal-protokol.md)
+      // girdi: no desktop here, so the portal cannot start and the answer is
+      // a `hata` about girdi; the channel goes on (the first girdi used to
+      // hang the server, fixed in LifeOS with a reentrant lock)
+      expect(channel.send(KanalMessage.hareket(4, 2)), isTrue);
+      await until(() => got.any((m) => m['t'] == KanalKind.hata && m['about'] == 'girdi'));
+      // medya: an answer (no media player in the test: an empty one)
       expect(channel.send(KanalMessage.medya(MedyaAction.durum)), isTrue);
       await until(() => got.any((m) => m['t'] == KanalKind.medyaDurum));
       expect(got.lastWhere((m) => m['t'] == KanalKind.medyaDurum)['playing'], isFalse);
 
-      // a phone this computer does not know is refused. (A wrong token from
-      // the paired phone's own address is let in: LifeOS stores a phone
-      // paired through /api/pair as "legacy", trusted by id and address;
-      // reported, docs/kanal-protokol.md.)
+      // a phone this computer does not know is refused (and so is a wrong
+      // token from the paired phone's own address: the channel always asks
+      // for the token, even of a phone LifeOS keeps as "legacy")
       final stranger = KanalConnection(
         target: KanalTarget(
           id: computerId,

@@ -121,14 +121,13 @@ screen, the system alert sound and a vibration every 2 s, for at most 60 s.
 - Holding still 450 ms: `basili sol`; dragging then moves; lifting: `birak sol`.
 - The keyboard field sends what was typed as `yazi` and deletions as `tus BackSpace`; Enter clears it.
 
-## 9. Known problems on the computer's side (telefon_kanal.py, 08.12.2026)
+## 9. Problems found on the computer's side, fixed (telefon_kanal.py, 08.12.2026)
 
-- **`girdi` hangs the channel:** `remote()` holds `_Kanal.lock` while `Remote.__init__` calls `notifier()`, which
-  takes the same (non-reentrant) lock. The first `girdi` deadlocks that phone's session, and with it everything
-  that takes the lock (new channels, `connected()`, the CLI's commands). Seen with the interop test; `girdi` is left
-  out of it until fixed.
-- **A wrong token is let in from the phone's address:** a phone paired through `/api/pair` is stored as `legacy`,
-  so `_token_ok` accepts it by device id and IP without the token.
-- **An old pairing never gets its first channel:** `serve()` checks the phone's pinned fingerprint before
-  `_token_ok`, which is where a pairing made before encryption gets pinned (`X-LifeOS-Fingerprint`). Such a phone
-  gets `403` until some other TLS request of it pins it.
+The interop test found these; LifeOS fixed them in the same release as this channel (lifeos 0.1.0-269):
+
+- **`girdi` hung the channel:** `remote()` held `_Kanal.lock` while `Remote.__init__` called `notifier()` under the
+  same lock. The lock is reentrant now; the interop test sends `girdi` (answered with `hata` where no desktop runs).
+- **A wrong token was let in from the phone's address:** a phone paired through `/api/pair` is kept as `legacy`
+  (trusted by id and address for AnyWhere 1.0's transfers). The channel now always asks for the token.
+- **An old pairing never got its first channel:** a phone paired before encryption is pinned by its first channel
+  (`X-LifeOS-Fingerprint`, with its right token).

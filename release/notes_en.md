@@ -1,3 +1,6 @@
-- Photo backup: photos and videos on the phone are backed up on their own to the paired LifeOS computer on the same Wi-Fi, straight into LifeOS Anılar. Turn it on in Settings › Photo backup; choose the computer, whether videos are included, and whether it runs only while charging.
-- Nothing is sent twice; an interrupted upload continues where it stopped.
-- On iPhone the original HEIC/JPEG and Live Photo videos are sent, on Android with their location. Photos never go to the internet, only to the paired computer on the local network.
+- LifeOS connection: the phone keeps a lasting encrypted connection to the paired LifeOS computer (Settings › LifeOS connection).
+- Notifications on the computer: Android notifications show in LifeOS and can be answered or dismissed there. You choose which apps are sent.
+- The battery shows on the computer; "Ring the phone" rings a lost phone from the computer.
+- A shared clipboard, both ways.
+- Use the computer: the phone becomes a touchpad, keyboard and media remote (allowed once on the computer).
+- Bluetooth pairing for calls can be started from AnyWhere.
