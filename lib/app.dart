@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:anyware/features/esitleme/presentation/providers.dart';
 import 'package:anyware/features/anilar/presentation/providers.dart';
+import 'package:anyware/features/kanal/presentation/providers.dart';
 import 'package:anyware/core/app_visibility.dart';
 import 'package:anyware/core/background_service.dart';
 import 'package:anyware/core/android_platform_service.dart';
@@ -214,6 +215,9 @@ class _MainShellState extends ConsumerState<_MainShell>
       if ((Platform.isAndroid && !_isTV) || Platform.isIOS) {
         ref.read(anilarControllerProvider);
       }
+      // the channel to the paired LifeOS computers (battery, notifications,
+      // clipboard, ringing, remote control): phones only
+      if (kanalSupported) ref.read(kanalHubProvider);
     });
   }
 
@@ -254,6 +258,8 @@ class _MainShellState extends ConsumerState<_MainShell>
         iletiResumed(ref);
         // photo backup: anything taken while away goes now
         if (!_isTV) anilarResumed(ref);
+        // LifeOS channel: computers on the network are tried again at once
+        kanalResumed(ref);
         return;
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:

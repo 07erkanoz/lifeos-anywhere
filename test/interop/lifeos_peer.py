@@ -9,6 +9,9 @@ stdout; nothing reaches the desktop (no notification, no Ada).
     client ROOT PORT ID      pairs with the AnyWhere server at 127.0.0.1:PORT (device ID) over TLS and sends it a
                              file; prints {"code", "paired", "sent", "pin"}
     trust ROOT               prints the trust store (yakin-guven.json)
+    kanal ROOT               prints what the phones said over their channels (telefon_kanal.states)
+    komut ROOT PORT ID KIND [TEXT]   the CLI's `lifeos yakın çal` and the rest: the server at PORT sends KIND (cal,
+                             cal-dur, pano…) over phone ID's channel (telefon_kanal.command)
     esitle ROOT PORT ID DIR  pairs with the AnyWhere server as `client` does, then syncs DIR with it through LifeOS's
                              own Syncthing (yakin_esitle.sync); prints {"paired", "id", "remotePath"}
     kapat ROOT               stops this home's Syncthing (the one yakin_esitle started)
@@ -170,3 +173,11 @@ elif mode == "posta-calis":
     say(conversation=ileti.conversation(device_id))
 elif mode == "trust":
     say(trust=yakin.trusted())
+elif mode == "kanal":
+    from lifeos_store import telefon_kanal
+    say(states=telefon_kanal.states())
+elif mode == "komut":
+    from lifeos_store import telefon_kanal
+    yakin.PORT = int(sys.argv[3])
+    fields = {"text": sys.argv[6]} if len(sys.argv) > 6 else {}
+    say(**telefon_kanal.command(sys.argv[4], sys.argv[5], **fields))

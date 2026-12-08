@@ -1,3 +1,6 @@
-- Fotoğraf yedekleme: telefondaki fotoğraf ve videolar, eşleştirdiğiniz LifeOS bilgisayara aynı Wi-Fi ağında kendiliğinden yedeklenir ve doğrudan LifeOS Anılar'a girer. Ayarlar › Fotoğraf yedekleme'den açılır; hangi bilgisayara gideceğini, videoların dahil olup olmayacağını ve yalnız şarjdayken çalışmasını seçebilirsiniz.
-- Daha önce gönderilenler yeniden gönderilmez; yarım kalan bir yükleme kaldığı yerden sürer.
-- iPhone'da orijinal HEIC/JPEG ve Live Photo videoları, Android'de konum bilgisiyle birlikte gider. Fotoğraflar internete çıkmaz, yalnız yerel ağda eşli bilgisayara gider.
+- LifeOS bağlantısı: telefon, eşli LifeOS bilgisayarla sürekli şifreli bir bağlantı kurar (Ayarlar › LifeOS bağlantısı).
+- Bildirimler bilgisayarda: Android bildirimleri LifeOS'ta görünür; bilgisayardan yanıtlanır ya da kapatılır. Hangi uygulamaların gideceğini siz seçersiniz.
+- Pil durumu bilgisayarda görünür; "Telefonu çaldır" ile kaybolan telefon bilgisayardan çaldırılır.
+- Pano iki yönde de ortak.
+- Bilgisayarı kullan: telefon dokunmatik yüzey, klavye ve medya kumandası olur (bilgisayarda bir kez izin verilir).
+- Aramalar için Bluetooth eşleşmesi AnyWhere'den başlatılabilir.
