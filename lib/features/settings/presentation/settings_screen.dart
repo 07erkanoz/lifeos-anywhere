@@ -11,6 +11,8 @@ import 'package:flutter/services.dart';
 import 'package:anyware/core/constants.dart';
 import 'package:anyware/core/tv_detector.dart';
 import 'package:anyware/features/anilar/presentation/anilar_screen.dart';
+import 'package:anyware/features/kanal/presentation/kanal_screen.dart';
+import 'package:anyware/features/kanal/presentation/providers.dart';
 import 'package:anyware/features/discovery/presentation/providers.dart';
 import 'package:anyware/features/pairing/presentation/providers.dart';
 import 'package:anyware/features/settings/presentation/providers.dart';
@@ -185,6 +187,21 @@ class SettingsScreen extends ConsumerWidget {
             line(),
             _WebPortalTile(locale: locale),
           ]),
+
+          // The channel to the paired LifeOS computers: phones only
+          if (kanalSupported) ...[
+            SectionHeader(AppLocalizations.get('kanalTitle', locale)),
+            Panel(children: [
+              link(
+                icon: Icons.phonelink_rounded,
+                title: AppLocalizations.get('kanalTitle', locale),
+                subtitle: AppLocalizations.get('kanalSettingsDesc', locale),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const KanalScreen()),
+                ),
+              ),
+            ]),
+          ],
 
           // Photo backup to a LifeOS computer: phones only (photo_manager)
           if ((Platform.isAndroid && !TvDetector.isTVCached) || Platform.isIOS) ...[

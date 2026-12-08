@@ -53,6 +53,14 @@
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
 
+    <!-- The LifeOS channel (lib/features/kanal): "Aramalar için Bluetooth ile eşleş" pairs with the computer's
+         adapter (BluetoothDevice.createBond; BLUETOOTH_CONNECT is asked at that moment on Android 12+). Ringing
+         the phone raises the alarm volume (no permission needed). -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
+
     <application
         android:label="LifeOS AnyWhere"
         android:name="${applicationName}"
@@ -118,6 +126,20 @@
             android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
             android:foregroundServiceType="connectedDevice"
             android:exported="false" />
+
+        <!-- The LifeOS channel: the phone's notifications to the computer, answered and dismissed from there.
+             Android binds it once the user turns on "Bildirim erişimi" for AnyWhere. -->
+        <service
+            android:name=".KanalNotificationListener"
+            android:label="LifeOS AnyWhere"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService"/>
+            </intent-filter>
+        </service>
+        <!-- "Durdur" on the ringing notification (KanalRinger) -->
+        <receiver android:name=".KanalRingStopReceiver" android:exported="false"/>
 
         <meta-data
             android:name="flutterEmbedding"

@@ -29,6 +29,7 @@
 - **File integrity** -- SHA-256 verification ensures nothing is corrupted in transit
 - **Explorer / Share integration** -- right-click "Send with LifeOS" on Windows, share sheet on Android
 - **Photo backup** -- phones (Android, iOS) back up their camera photos and videos over Wi-Fi to a paired LifeOS computer, where LifeOS Anılar files them by year and month. Original files (HEIC/MOV on iOS, Live Photos as photo + video), only what the computer does not have yet, resumable, nothing sent to the internet. Settings → Photo backup; protocol in [docs/anilar-protokol.md](docs/anilar-protokol.md)
+- **LifeOS connection** -- phones (Android, iOS) keep one encrypted channel to each paired LifeOS computer on the network: the battery level, notifications answered and dismissed from the computer (Android), the clipboard both ways, "ring my phone", and the phone as the computer's touchpad, keyboard and media remote. Settings → LifeOS bağlantısı; protocol in [docs/kanal-protokol.md](docs/kanal-protokol.md)
 - **System tray** -- runs quietly in the background, always ready
 - **Android TV** -- full D-pad and remote control support with leanback UI
 - **10 languages** -- English, Turkish, German, French, Spanish, Italian, Russian, Chinese, Japanese, Arabic
