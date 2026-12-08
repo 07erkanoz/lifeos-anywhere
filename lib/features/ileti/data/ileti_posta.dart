@@ -24,6 +24,16 @@ class _NoAnswer implements Exception {
   String toString() => 'sunucu yanıt vermedi';
 }
 
+/// A byte stream through the server (`kanal`): what comes, a way to send,
+/// and the end.
+class PostaStream {
+  PostaStream({required this.output, required this.write, required this.close});
+
+  final Stream<List<int>> output;
+  final void Function(Uint8List bytes) write;
+  final Future<void> Function() close;
+}
+
 /// The LifeOS support server's İleti mailbox (docs/ileti-protokol.md §4).
 class IletiServer {
   const IletiServer({
@@ -493,6 +503,55 @@ class IletiPosta implements IletiTransport {
     final box = IletiCrypto.seal(key, utf8.encode(jsonEncode(value)), utf8.encode('$kind|${lan.myId}'));
     await _run('lifeos-ileti', 'gonder $to${live ? ' canli' : ''}',
         input: jsonEncode({'tur': kind, 'from': lan.myId, 'box': IletiCrypto.b64(box)}));
+  }
+
+  // ── the LifeOS channel over the internet (lib/features/kanal/data/kanal_uzak.dart) ──
+
+  /// A raw byte stream to computer [device] through the server
+  /// (docs/kanal-protokol.md §10): `kanal-ac` gives a session, a sealed
+  /// `kanal` letter (`gonder … canli`, AAD `kanal|<this id>`) tells the
+  /// computer, and `kanal SESSION` is the stream itself (the server joins it
+  /// with the computer's own `kanal SESSION`). The channel's TLS runs inside;
+  /// the server cannot read it.
+  Future<PostaStream> openKanal(String device) async {
+    if (!enabled) throw StateError('internetten ulaşım kapalı');
+    final peer = trustStore.byId(device);
+    final to = boxOf(device);
+    final key = peer == null ? null : lan.pairKeyFor(peer);
+    if (peer == null || !peer.isPinned || key == null || to == null || !_box.hasMatch(to)) {
+      throw StateError('bilgisayarın posta kutusu bilinmiyor');
+    }
+    await _ensureBox();
+    final opened = await _run('lifeos-ileti', 'kanal-ac $to');
+    final session = '${opened['oturum'] ?? ''}';
+    if (!_box.hasMatch(session)) throw StateError('sunucu oturum vermedi');
+    final box = IletiCrypto.seal(key, utf8.encode(jsonEncode({'oturum': session})), utf8.encode('kanal|${lan.myId}'));
+    await _run('lifeos-ileti', 'gonder $to canli',
+        input: jsonEncode({'tur': 'kanal', 'from': lan.myId, 'box': IletiCrypto.b64(box)}));
+    // the stream on a connection of its own: it lasts as long as the channel
+    final client = await _connect('lifeos-ileti');
+    try {
+      final run = await client.execute('kanal $session').timeout(const Duration(seconds: 20));
+      var closed = false;
+      return PostaStream(
+        output: run.stdout,
+        write: (bytes) {
+          if (!closed) run.stdin.add(bytes);
+        },
+        close: () async {
+          if (closed) return;
+          closed = true;
+          try {
+            await run.stdin.close().timeout(const Duration(seconds: 2));
+          } catch (_) {}
+          run.close();
+          client.close();
+        },
+      );
+    } catch (e) {
+      client.close();
+      rethrow;
+    }
   }
 
   // ── receiving: the fetch loop ─────────────────────────────────────────

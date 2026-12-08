@@ -25,7 +25,9 @@ class _KanalScreenState extends ConsumerState<KanalScreen> with WidgetsBindingOb
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    ref.read(kanalHubProvider).refreshAccess();
+    final hub = ref.read(kanalHubProvider);
+    hub.refreshAccess();
+    if (hub.platform.telephonyFeatures.isNotEmpty) hub.refreshTelephony();
   }
 
   @override
@@ -36,8 +38,12 @@ class _KanalScreenState extends ConsumerState<KanalScreen> with WidgetsBindingOb
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // back from the system's notification access settings
-    if (state == AppLifecycleState.resumed) ref.read(kanalHubProvider).refreshAccess();
+    // back from the system's notification access (or app) settings
+    if (state == AppLifecycleState.resumed) {
+      final hub = ref.read(kanalHubProvider);
+      hub.refreshAccess();
+      if (hub.platform.telephonyFeatures.isNotEmpty) hub.refreshTelephony();
+    }
   }
 
   @override
@@ -68,7 +74,8 @@ class _KanalScreenState extends ConsumerState<KanalScreen> with WidgetsBindingOb
           onChanged: onChanged,
         );
 
-    String stateText(KanalState state) => switch (state) {
+    String stateText(KanalComputer c) => switch (c.state) {
+          KanalState.bagli when c.remote => t('kanalStateRemote'),
           KanalState.bagli => t('kanalStateConnected'),
           KanalState.baglaniyor => t('kanalStateConnecting'),
           KanalState.kapali => t('kanalStateClosed'),
@@ -88,10 +95,14 @@ class _KanalScreenState extends ConsumerState<KanalScreen> with WidgetsBindingOb
         subtitle: Row(children: [
           Icon(Icons.circle, size: 9, color: stateColor(c.state)),
           const SizedBox(width: 6),
-          Text(stateText(c.state), style: subStyle),
+          if (c.connected && c.remote) ...[
+            Icon(Icons.public_rounded, size: 13, color: ui.muted),
+            const SizedBox(width: 4),
+          ],
+          Flexible(child: Text(stateText(c), style: subStyle, overflow: TextOverflow.ellipsis)),
         ]),
-        trailing: c.connected ? Icon(Icons.chevron_right_rounded, color: ui.muted) : null,
-        onTap: c.connected ? () => _openRemote(context, c.id) : null,
+        trailing: c.canUse ? Icon(Icons.chevron_right_rounded, color: ui.muted) : null,
+        onTap: c.canUse ? () => _openRemote(context, c.id) : null,
       ));
       if (Platform.isAndroid && c.connected && c.bluetoothBonded == false) {
         computerRows.add(Padding(
@@ -115,6 +126,7 @@ class _KanalScreenState extends ConsumerState<KanalScreen> with WidgetsBindingOb
     }
 
     final connected = computers.where((c) => c.connected).toList();
+    final usable = connected.where((c) => c.canUse).toList();
     final apps = s.knownApps.entries.toList()
       ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
 
@@ -135,15 +147,24 @@ class _KanalScreenState extends ConsumerState<KanalScreen> with WidgetsBindingOb
         if (connected.isNotEmpty) ...[
           const SizedBox(height: 12),
           Panel(children: [
-            ListTile(
-              leading: Icon(Icons.touch_app_outlined, color: ui.accentText),
-              title: Text(t('kanalUseComputer'), style: titleStyle),
-              subtitle: Text(t('kanalUseComputerDesc'), style: subStyle),
-              trailing: Icon(Icons.chevron_right_rounded, color: ui.muted),
-              onTap: () => connected.length == 1
-                  ? _openRemote(context, connected.first.id)
-                  : _pickComputer(context, connected, t),
-            ),
+            if (usable.isEmpty)
+              // over the internet only where the computer allows it
+              ListTile(
+                enabled: false,
+                leading: Icon(Icons.touch_app_outlined, color: ui.muted),
+                title: Text(t('kanalUseComputer'), style: titleStyle),
+                subtitle: Text(t('kanalRemoteNoControl'), style: subStyle),
+              )
+            else
+              ListTile(
+                leading: Icon(Icons.touch_app_outlined, color: ui.accentText),
+                title: Text(t('kanalUseComputer'), style: titleStyle),
+                subtitle: Text(t('kanalUseComputerDesc'), style: subStyle),
+                trailing: Icon(Icons.chevron_right_rounded, color: ui.muted),
+                onTap: () => usable.length == 1
+                    ? _openRemote(context, usable.first.id)
+                    : _pickComputer(context, usable, t),
+              ),
           ]),
         ],
 
@@ -191,6 +212,27 @@ class _KanalScreenState extends ConsumerState<KanalScreen> with WidgetsBindingOb
           ],
         ]),
 
+        if (hub.platform.telephonyFeatures.isNotEmpty) ...[
+          SectionHeader(t('kanalPhoneSection')),
+          Panel(children: [
+            for (final (i, (feature, icon, title, desc)) in [
+              (TelFeature.sms, Icons.sms_outlined, 'kanalSms', 'kanalSmsDesc'),
+              (TelFeature.arama, Icons.call_outlined, 'kanalCalls', 'kanalCallsDesc'),
+              (TelFeature.rehber, Icons.contacts_outlined, 'kanalContacts', 'kanalContactsDesc'),
+            ].indexed)
+              if (hub.platform.telephonyFeatures.contains(feature)) ...[
+                if (i > 0) line(),
+                toggle(
+                  icon: icon,
+                  title: t(title),
+                  subtitle: t(desc),
+                  value: hub.telephonyActive(feature),
+                  onChanged: (on) => _setTelephony(context, hub, feature, on, t),
+                ),
+              ],
+          ]),
+        ],
+
         if (hub.platform.hasNotifications && s.sendNotifications) ...[
           SectionHeader(t('kanalApps')),
           Panel(children: [
@@ -234,6 +276,22 @@ class _KanalScreenState extends ConsumerState<KanalScreen> with WidgetsBindingOb
         ),
       ),
     );
+  }
+
+  Future<void> _setTelephony(
+    BuildContext context,
+    KanalHub hub,
+    String feature,
+    bool on,
+    String Function(String key, [Map<String, String>? args]) t,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await hub.setTelephony(feature, on);
+    if (ok || !on) return;
+    messenger.showSnackBar(SnackBar(
+      content: Text(t('kanalPermissionDenied')),
+      action: SnackBarAction(label: t('kanalOpenSettings'), onPressed: hub.openAppSettings),
+    ));
   }
 
   void _openRemote(BuildContext context, String id) {

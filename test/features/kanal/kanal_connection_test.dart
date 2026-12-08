@@ -66,7 +66,7 @@ void main() {
     final h = computer.headers.single;
     expect(h.value('X-AnyWhere-Device'), 'telefon-1');
     expect(h.value('X-AnyWhere-Token'), 'gizli-jeton');
-    expect(h.value('X-AnyWhere-Protocol'), '1.2');
+    expect(h.value('X-AnyWhere-Protocol'), '1.3');
     expect(h.value('X-LifeOS-Fingerprint'), 'telefonun-parmak-izi');
 
     final hello = computer.received.first;

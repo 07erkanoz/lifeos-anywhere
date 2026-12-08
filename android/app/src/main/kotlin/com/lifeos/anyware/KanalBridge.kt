@@ -32,12 +32,15 @@ import io.flutter.plugin.common.MethodChannel
  * The LifeOS channel's native side (lib/features/kanal/data/kanal_platform.dart):
  *
  * - `com.lifeos.anyware/kanal/bildirim` (events): notifications from [KanalNotificationListener];
- * - `com.lifeos.anyware/kanal` (methods): notification access, reply, dismiss, ring, Bluetooth.
+ * - `com.lifeos.anyware/kanal` (methods): notification access, reply, dismiss, ring, Bluetooth; SMS, calls and
+ *   contacts ([KanalTelefon]);
+ * - `com.lifeos.anyware/kanal/telefon` (events): new SMS and the call state ([KanalTelefon]).
  */
 object KanalBridge {
     private const val TAG = "KanalBridge"
     private const val METHODS = "com.lifeos.anyware/kanal"
     private const val EVENTS = "com.lifeos.anyware/kanal/bildirim"
+    private const val TELEFON_EVENTS = "com.lifeos.anyware/kanal/telefon"
 
     private val main = Handler(Looper.getMainLooper())
 
@@ -62,6 +65,7 @@ object KanalBridge {
                 sink = null
             }
         })
+        EventChannel(engine.dartExecutor.binaryMessenger, TELEFON_EVENTS).setStreamHandler(KanalTelefon.streamHandler(app))
         MethodChannel(engine.dartExecutor.binaryMessenger, METHODS).setMethodCallHandler { call, result ->
             when (call.method) {
                 "notificationAccess" -> result.success(
@@ -115,6 +119,24 @@ object KanalBridge {
                 }
                 "bluetoothBonded" -> result.success(bonded(app, call.argument<String>("address") ?: ""))
                 "bluetoothPair" -> result.success(pair(app, call.argument<String>("address") ?: ""))
+                // SMS, calls, contacts (protocol 1.3)
+                "smsThreads" -> KanalTelefon.async(result) { KanalTelefon.smsThreads(app) }
+                "callLog" -> KanalTelefon.async(result) { KanalTelefon.callLog(app) }
+                "contacts" -> KanalTelefon.async(result) { KanalTelefon.contacts(app) }
+                "markSmsRead" -> {
+                    val ids = call.argument<List<String>>("ids") ?: emptyList()
+                    KanalTelefon.async(result) { KanalTelefon.markRead(app, ids) }
+                }
+                "sendSms" -> KanalTelefon.sendSms(
+                    app,
+                    call.argument<String>("number") ?: "",
+                    call.argument<String>("text") ?: "",
+                    result
+                )
+                "placeCall" -> result.success(KanalTelefon.placeCall(app, call.argument<String>("number") ?: ""))
+                "answerCall" -> result.success(KanalTelefon.answerCall(app))
+                "endCall" -> result.success(KanalTelefon.endCall(app))
+                "telephonyPackages" -> result.success(KanalTelefon.packages(app))
                 else -> result.notImplemented()
             }
         }

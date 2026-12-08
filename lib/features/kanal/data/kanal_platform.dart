@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:permission_handler/permission_handler.dart' as ph show openAppSettings;
 import 'package:vibration/vibration.dart';
 
 import 'package:anyware/core/logger.dart';
@@ -46,6 +47,53 @@ abstract class KanalPlatform {
 
   /// Starts Bluetooth pairing with [address] (asks for BLUETOOTH_CONNECT).
   Future<bool> bluetoothPair(String address);
+
+  // ── SMS, calls, contacts (protocol 1.3; Android only) ─────────────────
+
+  /// Which of [TelFeature.all] this phone can give at all (none on iOS).
+  Set<String> get telephonyFeatures;
+
+  /// Whether [feature]'s permissions are granted.
+  Future<bool> telephonyGranted(String feature);
+
+  /// Asks for [feature]'s permissions; whether they are granted now.
+  Future<bool> requestTelephony(String feature);
+
+  /// Opens the app's page in the system settings (a permission refused for
+  /// good is given there).
+  Future<void> openAppSettings();
+
+  /// New SMS and call state changes, while someone listens.
+  Stream<TelEvent> get telephonyEvents;
+
+  /// The last 50 conversations, each with its last 50 messages.
+  Future<List<SmsThread>> smsThreads();
+
+  /// The last 200 calls, newest first.
+  Future<List<CallEntry>> callLog();
+
+  Future<List<PhoneContact>> contacts();
+
+  /// Sends an SMS (in parts when long): null when it went, else why not.
+  Future<String?> sendSms(String number, String text);
+
+  /// Marks SMS [ids] read (only the default SMS app may: otherwise nothing
+  /// happens).
+  Future<void> markSmsRead(List<String> ids);
+
+  /// Calls [number] from this phone's own line.
+  Future<bool> placeCall(String number);
+
+  /// Answers the ringing call.
+  Future<bool> answerCall();
+
+  /// Rejects the ringing call or ends the current one (Android 9+).
+  Future<bool> endCall();
+
+  /// Packages whose own notifications the channel does not forward while a
+  /// feature is on, by feature: the default SMS app (sms) and the default
+  /// dialer (arama).
+  Future<Map<String, Set<String>>> telephonyPackages();
 
   static KanalPlatform forHost() =>
       Platform.isAndroid ? AndroidKanalPlatform() : FallbackKanalPlatform();
@@ -110,6 +158,123 @@ class AndroidKanalPlatform implements KanalPlatform {
     if (!status.isGranted) return false;
     return await _call<bool>('bluetoothPair', {'address': address}) ?? false;
   }
+
+  static const _telEvents = EventChannel('com.lifeos.anyware/kanal/telefon');
+
+  /// The permission groups of each feature (permission_handler asks for the
+  /// manifest's permissions of the group: SMS → READ/RECEIVE/SEND_SMS; phone →
+  /// READ_PHONE_STATE, READ_CALL_LOG, CALL_PHONE, ANSWER_PHONE_CALLS).
+  static List<Permission> _permissions(String feature) => switch (feature) {
+        TelFeature.sms => [Permission.sms],
+        TelFeature.arama => [Permission.phone],
+        TelFeature.rehber => [Permission.contacts],
+        _ => const [],
+      };
+
+  @override
+  Set<String> get telephonyFeatures => TelFeature.all.toSet();
+
+  @override
+  Future<bool> telephonyGranted(String feature) async {
+    final permissions = _permissions(feature);
+    if (permissions.isEmpty) return false;
+    try {
+      for (final p in permissions) {
+        if (!(await p.status).isGranted) return false;
+      }
+      return true;
+    } catch (e) {
+      _log.warning('permission $feature: $e');
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> requestTelephony(String feature) async {
+    final permissions = _permissions(feature);
+    if (permissions.isEmpty) return false;
+    try {
+      final result = await permissions.request();
+      return result.values.every((s) => s.isGranted);
+    } catch (e) {
+      _log.warning('permission $feature: $e');
+      return false;
+    }
+  }
+
+  @override
+  Future<void> openAppSettings() async {
+    try {
+      await ph.openAppSettings();
+    } catch (_) {}
+  }
+
+  @override
+  late final Stream<TelEvent> telephonyEvents = _telEvents
+      .receiveBroadcastStream()
+      .map<TelEvent?>((event) {
+        if (event is! Map) return null;
+        switch (event['t']) {
+          case 'sms':
+            final m = SmsMessage.fromMap(event);
+            return m.id.isEmpty ? null : SmsReceived(m);
+          case 'arama':
+            final state = '${event['state'] ?? ''}';
+            if (state.isEmpty) return null;
+            return CallStateChanged(CallStateEvent(
+              state: state,
+              number: '${event['number'] ?? ''}',
+              name: '${event['name'] ?? ''}',
+            ));
+        }
+        return null;
+      })
+      .where((e) => e != null)
+      .cast<TelEvent>();
+
+  List<Map<dynamic, dynamic>> _maps(Object? list) =>
+      [for (final x in (list as List<dynamic>? ?? const [])) if (x is Map) x];
+
+  @override
+  Future<List<SmsThread>> smsThreads() async =>
+      [for (final t in _maps(await _call<List<dynamic>>('smsThreads'))) SmsThread.fromMap(t)];
+
+  @override
+  Future<List<CallEntry>> callLog() async => [
+        for (final c in _maps(await _call<List<dynamic>>('callLog'))) ?CallEntry.fromMap(c),
+      ];
+
+  @override
+  Future<List<PhoneContact>> contacts() async =>
+      [for (final c in _maps(await _call<List<dynamic>>('contacts'))) PhoneContact.fromMap(c)];
+
+  @override
+  Future<String?> sendSms(String number, String text) async {
+    final result = await _call<Map<dynamic, dynamic>>('sendSms', {'number': number, 'text': text});
+    if (result == null) return 'gönderilemedi';
+    return result['ok'] == true ? null : '${result['error'] ?? 'gönderilemedi'}';
+  }
+
+  @override
+  Future<void> markSmsRead(List<String> ids) => _call<void>('markSmsRead', {'ids': ids});
+
+  @override
+  Future<bool> placeCall(String number) async => await _call<bool>('placeCall', {'number': number}) ?? false;
+
+  @override
+  Future<bool> answerCall() async => await _call<bool>('answerCall') ?? false;
+
+  @override
+  Future<bool> endCall() async => await _call<bool>('endCall') ?? false;
+
+  @override
+  Future<Map<String, Set<String>>> telephonyPackages() async {
+    final result = await _call<Map<dynamic, dynamic>>('telephonyPackages') ?? const {};
+    return {
+      for (final e in result.entries)
+        '${e.key}': {for (final p in (e.value as List<dynamic>? ?? const [])) '$p'},
+    };
+  }
 }
 
 /// iOS (and anything else): no notifications or Bluetooth; ringing is the
@@ -163,6 +328,48 @@ class FallbackKanalPlatform implements KanalPlatform {
 
   @override
   Future<bool> bluetoothPair(String address) async => false;
+
+  @override
+  Set<String> get telephonyFeatures => const {};
+
+  @override
+  Future<bool> telephonyGranted(String feature) async => false;
+
+  @override
+  Future<bool> requestTelephony(String feature) async => false;
+
+  @override
+  Future<void> openAppSettings() async {}
+
+  @override
+  Stream<TelEvent> get telephonyEvents => const Stream.empty();
+
+  @override
+  Future<List<SmsThread>> smsThreads() async => const [];
+
+  @override
+  Future<List<CallEntry>> callLog() async => const [];
+
+  @override
+  Future<List<PhoneContact>> contacts() async => const [];
+
+  @override
+  Future<String?> sendSms(String number, String text) async => 'desteklenmiyor';
+
+  @override
+  Future<void> markSmsRead(List<String> ids) async {}
+
+  @override
+  Future<bool> placeCall(String number) async => false;
+
+  @override
+  Future<bool> answerCall() async => false;
+
+  @override
+  Future<bool> endCall() async => false;
+
+  @override
+  Future<Map<String, Set<String>>> telephonyPackages() async => const {};
 }
 
 /// The phone's clipboard.

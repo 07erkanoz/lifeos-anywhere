@@ -1,7 +1,7 @@
 name: anyware
 description: "LifeOS AnyWhere - Cross-platform local network file sharing"
 publish_to: 'none'
-version: 2.2.0+2200
+version: 2.3.0+2300
 
 environment:
   sdk: ^3.11.0

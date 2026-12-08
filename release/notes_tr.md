@@ -1,6 +1,6 @@
-- LifeOS bağlantısı: telefon, eşli LifeOS bilgisayarla sürekli şifreli bir bağlantı kurar (Ayarlar › LifeOS bağlantısı).
-- Bildirimler bilgisayarda: Android bildirimleri LifeOS'ta görünür; bilgisayardan yanıtlanır ya da kapatılır. Hangi uygulamaların gideceğini siz seçersiniz.
-- Pil durumu bilgisayarda görünür; "Telefonu çaldır" ile kaybolan telefon bilgisayardan çaldırılır.
-- Pano iki yönde de ortak.
-- Bilgisayarı kullan: telefon dokunmatik yüzey, klavye ve medya kumandası olur (bilgisayarda bir kez izin verilir).
-- Aramalar için Bluetooth eşleşmesi AnyWhere'den başlatılabilir.
+- LifeOS bağlantısı internetten de çalışır: bilgisayar aynı ağda değilken telefon ona LifeOS sunucusu üzerinden bağlanır (sunucu içeriği okuyamaz); ağa dönünce kendiliğinden ağdan devam eder. Ekranda "İnternetten bağlı" görünür.
+- Bilgisayarı internetten kullanmak için bilgisayarda "İnternetten de kullanabilsin" açılmalıdır.
+- Mesajlar (SMS) bilgisayarda: SMS'ler LifeOS Telefon'da görünür, oradan yazılıp gönderilir; yeni gelen SMS bilgisayarda bildirilir.
+- Aramalar bilgisayarda: arama geçmişi, gelen arama; bilgisayardan arama, cevaplama ve reddetme.
+- Rehber bilgisayara gider (adlar ve numaralar).
+- Her biri Ayarlar › LifeOS bağlantısı'nda ayrı ayrı açılır; izin yalnız açarken istenir. (Android)
